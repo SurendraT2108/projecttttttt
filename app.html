@@ -1,0 +1,282 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Mic, MicOff, Send, Volume2, VolumeX, BookOpen, Coffee, Calendar, MapPin, GraduationCap, X } from 'lucide-react';
+
+const CollegeAlexaApp = () => {
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const [messages, setMessages] = useState([
+    { text: "Hi! I'm your College Assistant. Ask me about the library, cafeteria, events, or classes.", sender: 'bot' }
+  ]);
+  const [isMuted, setIsMuted] = useState(false);
+  
+  const recognitionRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  // College Knowledge Base
+  const KNOWLEDGE_BASE = [
+    {
+      keywords: ['library', 'study', 'books'],
+      response: "The main library is open from 8:00 AM to 10:00 PM on weekdays, and 10:00 AM to 6:00 PM on weekends. Quiet study rooms are on the 3rd floor.",
+      icon: <BookOpen className="w-6 h-6" />
+    },
+    {
+      keywords: ['food', 'menu', 'cafeteria', 'lunch', 'dinner', 'eat', 'hungry'],
+      response: "Today's cafeteria menu features Grilled Salmon, Vegetarian Lasagna, and a Taco Bar. The coffee shop in the Student Union is open until midnight.",
+      icon: <Coffee className="w-6 h-6" />
+    },
+    {
+      keywords: ['event', 'party', 'game', 'sports', 'happening', 'activity'],
+      response: "There is a Basketball game tonight at 7 PM in the Titan Gym. Tomorrow, there's a Career Fair in the Quad starting at 11 AM.",
+      icon: <Calendar className="w-6 h-6" />
+    },
+    {
+      keywords: ['map', 'location', 'where', 'building', 'find', 'gym', 'science'],
+      response: "The Science Center is North of the fountain. The Gym is on the East side near the dorms. I can send a map to your student email.",
+      icon: <MapPin className="w-6 h-6" />
+    },
+    {
+      keywords: ['class', 'schedule', 'exam', 'grade', 'registrar'],
+      response: "Final exams start next Monday. You can check your specific schedule and grades on the Student Portal. Do you need the link?",
+      icon: <GraduationCap className="w-6 h-6" />
+    },
+    {
+      keywords: ['hello', 'hi', 'hey', 'greeting'],
+      response: "Hello there! How can I help you navigate campus life today?",
+      icon: <Volume2 className="w-6 h-6" />
+    }
+  ];
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  // Initialize Speech Recognition
+  useEffect(() => {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = false;
+      recognitionRef.current.interimResults = false;
+      recognitionRef.current.lang = 'en-US';
+
+      recognitionRef.current.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognitionRef.current.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current.onresult = (event) => {
+        const text = event.results[0][0].transcript;
+        setTranscript(text);
+        handleUserMessage(text);
+      };
+
+      recognitionRef.current.onerror = (event) => {
+        console.error("Speech recognition error", event.error);
+        setIsListening(false);
+      };
+    } else {
+      console.warn("Speech Recognition API not supported in this browser.");
+    }
+  }, []);
+
+  const speakResponse = (text) => {
+    if (isMuted) return;
+
+    // Cancel any current speech
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    
+    // Select a voice (prefer female/assistant like if available)
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice = voices.find(v => v.name.includes('Google US English') || v.name.includes('Samantha'));
+    if (preferredVoice) utterance.voice = preferredVoice;
+
+    utterance.pitch = 1;
+    utterance.rate = 1;
+    
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const getBotResponse = (input) => {
+    const lowerInput = input.toLowerCase();
+    
+    const match = KNOWLEDGE_BASE.find(item => 
+      item.keywords.some(keyword => lowerInput.includes(keyword))
+    );
+
+    if (match) {
+      return match;
+    }
+
+    return {
+      response: "I'm not sure about that. Try asking about the library, food, events, or building locations.",
+      icon: <Volume2 className="w-6 h-6" />
+    };
+  };
+
+  const handleUserMessage = (text) => {
+    if (!text.trim()) return;
+
+    // Add user message
+    const newMessages = [...messages, { text: text, sender: 'user' }];
+    setMessages(newMessages);
+    setTranscript('');
+
+    // Process response with a small delay for realism
+    setTimeout(() => {
+      const botReply = getBotResponse(text);
+      setMessages(prev => [...prev, { text: botReply.response, sender: 'bot', icon: botReply.icon }]);
+      speakResponse(botReply.response);
+    }, 600);
+  };
+
+  const toggleListening = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+    } else {
+      recognitionRef.current?.start();
+    }
+  };
+
+  const handleManualSubmit = (e) => {
+    e.preventDefault();
+    handleUserMessage(transcript);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100 font-sans flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      
+      {/* Background Decor */}
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 opacity-20 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-500 rounded-full blur-3xl"></div>
+        <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-indigo-500 rounded-full blur-3xl"></div>
+      </div>
+
+      {/* Main Container */}
+      <div className="relative z-10 w-full max-w-md bg-slate-800/80 backdrop-blur-md rounded-3xl shadow-2xl border border-slate-700 flex flex-col h-[80vh]">
+        
+        {/* Header */}
+        <div className="p-4 border-b border-slate-700 flex justify-between items-center">
+          <div>
+            <h1 className="text-xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">Pine Valley Assistant</h1>
+            <p className="text-xs text-slate-400">Online • Campus Guide</p>
+          </div>
+          <button 
+            onClick={() => {
+              setIsMuted(!isMuted);
+              window.speechSynthesis.cancel();
+            }}
+            className="p-2 rounded-full hover:bg-slate-700 transition-colors"
+          >
+            {isMuted ? <VolumeX className="w-5 h-5 text-slate-400" /> : <Volume2 className="w-5 h-5 text-blue-400" />}
+          </button>
+        </div>
+
+        {/* Chat Area */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide">
+          {messages.map((msg, index) => (
+            <div key={index} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[80%] p-3 rounded-2xl flex items-start gap-3 ${
+                msg.sender === 'user' 
+                  ? 'bg-blue-600 text-white rounded-br-none' 
+                  : 'bg-slate-700 text-slate-200 rounded-bl-none'
+              }`}>
+                {msg.sender === 'bot' && (
+                  <div className="mt-1 opacity-80 shrink-0">
+                    {msg.icon || <Volume2 className="w-5 h-5" />}
+                  </div>
+                )}
+                <p className="leading-relaxed text-sm">{msg.text}</p>
+              </div>
+            </div>
+          ))}
+          {/* Visual Indicator for Speaking */}
+          {isSpeaking && (
+            <div className="flex justify-start">
+              <div className="bg-slate-700/50 p-3 rounded-2xl rounded-bl-none flex gap-1 items-center h-10">
+                 <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                 <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                 <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+              </div>
+            </div>
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Interaction Area (The "Alexa" Ring) */}
+        <div className="p-6 bg-slate-900/50 backdrop-blur-sm border-t border-slate-700 rounded-b-3xl">
+          
+          <div className="flex justify-center mb-6">
+            <button
+              onClick={toggleListening}
+              className={`relative w-20 h-20 rounded-full flex items-center justify-center transition-all duration-300 ${
+                isListening 
+                  ? 'bg-red-500 shadow-[0_0_30px_rgba(239,68,68,0.6)] scale-110' 
+                  : 'bg-gradient-to-tr from-blue-500 to-indigo-600 shadow-[0_0_20px_rgba(59,130,246,0.5)] hover:shadow-[0_0_30px_rgba(59,130,246,0.7)]'
+              }`}
+            >
+              {/* Pulsing Rings when listening */}
+              {isListening && (
+                <>
+                  <div className="absolute w-full h-full rounded-full border-4 border-red-500/30 animate-ping"></div>
+                  <div className="absolute w-24 h-24 rounded-full border border-red-500/20 animate-pulse"></div>
+                </>
+              )}
+
+              {isListening ? <MicOff className="w-8 h-8 text-white" /> : <Mic className="w-8 h-8 text-white" />}
+            </button>
+          </div>
+
+          {/* Text Input Fallback */}
+          <form onSubmit={handleManualSubmit} className="relative">
+            <input
+              type="text"
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder={isListening ? "Listening..." : "Type or speak to ask..."}
+              className="w-full bg-slate-800 border border-slate-600 rounded-full py-3 px-5 pr-12 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+            />
+            <button 
+              type="submit"
+              disabled={!transcript.trim()}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-slate-700 rounded-full text-blue-400 hover:text-white hover:bg-blue-600 disabled:opacity-50 disabled:hover:bg-slate-700 disabled:hover:text-blue-400 transition-all"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+
+          <div className="mt-4 flex justify-center gap-2 flex-wrap">
+            {['Cafeteria Menu', 'Library Hours', 'Where is the Gym?', 'Upcoming Events'].map((hint) => (
+              <button
+                key={hint}
+                onClick={() => handleUserMessage(hint)}
+                className="text-xs px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-400 hover:bg-slate-700 hover:text-white transition-colors"
+              >
+                {hint}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      
+      <div className="mt-4 text-slate-500 text-xs text-center max-w-xs">
+        <p>Uses Web Speech API. Ensure microphone permissions are allowed.</p>
+      </div>
+
+    </div>
+  );
+};
+
+export default CollegeAlexaApp;
